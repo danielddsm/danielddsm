@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerador Inteligente Mega-Sena</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(135deg, #1e3c72, #2a5298);
+      color: #fff;
+      text-align: center;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 20px;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    button {
+      background: #ffcc00;
+      border: none;
+      padding: 15px 30px;
+      font-size: 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.3s;
+      font-weight: 700;
+    }
+
+    button:hover:enabled {
+      background: #ffaa00;
+      transform: scale(1.05);
+    }
+
+    button:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 12px;
+      font-size: 14px;
+      min-height: 18px;
+    }
+
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 30px;
+      padding-bottom: 24px;
+    }
+
+    .card {
+      background: #ffffff;
+      color: #333;
+      width: 250px;
+      margin: 15px;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    }
+
+    .numbers {
+      font-size: 20px;
+      font-weight: bold;
+      margin: 10px 0;
+    }
+
+    .percent {
+      font-size: 14px;
+      color: #555;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding: 15px;
+      background: #111;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>Gerador Estatístico Mega-Sena</header>
+
+  <button id="btnGerar" onclick="gerarJogos()" disabled>Carregando dados...</button>
+  <div class="status" id="status"></div>
+
+  <div class="container" id="resultado"></div>
+
+  <footer>
+    Criação: Web Designer Daniel Martins - © Copyright - Todos os direitos reservados
+  </footer>
+
+  <script>
+    const frequencia = {};
+    let totalConcursos = 0;
+
+    async function carregarCSV() {
+      const statusEl = document.getElementById("status");
+      const btn = document.getElementById("btnGerar");
+
+      try {
+        const response = await fetch("mega_sena.csv");
+        if (!response.ok) {
+          throw new Error(`Falha ao carregar CSV (${response.status}).`);
+        }
+
+        const data = await response.text();
+        const linhas = data
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        linhas.forEach((linha) => {
+          const numeros = linha
+            .split(",")
+            .map((num) => Number.parseInt(num.trim(), 10))
+            .filter((n) => Number.isInteger(n) && n >= 1 && n <= 60);
+
+          if (numeros.length === 0) {
+            return;
+          }
+
+          totalConcursos += 1;
+          numeros.forEach((num) => {
+            frequencia[num] = (frequencia[num] || 0) + 1;
+          });
+        });
+
+        if (totalConcursos === 0) {
+          throw new Error("CSV sem concursos válidos.");
+        }
+
+        btn.disabled = false;
+        btn.textContent = "START";
+        statusEl.textContent = `Dados carregados: ${totalConcursos} concursos válidos.`;
+      } catch (error) {
+        btn.disabled = true;
+        btn.textContent = "Erro ao carregar";
+        statusEl.textContent = "Não foi possível carregar mega_sena.csv.";
+        console.error(error);
+      }
+    }
+
+    function classificarNumeros() {
+      const numeros = [];
+      for (let i = 1; i <= 60; i += 1) {
+        numeros.push({
+          numero: i,
+          freq: frequencia[i] || 0,
+        });
+      }
+      numeros.sort((a, b) => b.freq - a.freq);
+      return numeros;
+    }
+
+    function pickAleatorio(lista) {
+      return lista[Math.floor(Math.random() * lista.length)].numero;
+    }
+
+    function gerarJogo(numerosClassificados) {
+      const jogo = new Set();
+
+      const top = numerosClassificados.slice(0, 20);
+      const mid = numerosClassificados.slice(20, 40);
+      const low = numerosClassificados.slice(40, 60);
+
+      while (jogo.size < 6) {
+        const tipo = Math.random();
+
+        if (tipo < 0.4) {
+          jogo.add(pickAleatorio(top));
+        } else if (tipo < 0.7) {
+          jogo.add(pickAleatorio(mid));
+        } else {
+          jogo.add(pickAleatorio(low));
+        }
+      }
+
+      return Array.from(jogo).sort((a, b) => a - b);
+    }
+
+    function analisarPerfil(jogo) {
+      const somaFreq = jogo.reduce((acc, n) => acc + (frequencia[n] || 0), 0);
+      const media = somaFreq / 6;
+      return ((media / totalConcursos) * 100).toFixed(2);
+    }
+
+    function gerarJogos() {
+      const container = document.getElementById("resultado");
+      container.innerHTML = "";
+
+      if (totalConcursos === 0) {
+        container.innerHTML = '<div class="card">Dados não carregados.</div>';
+        return;
+      }
+
+      const classificados = classificarNumeros();
+
+      for (let i = 0; i < 5; i += 1) {
+        const jogo = gerarJogo(classificados);
+        const perfil = analisarPerfil(jogo);
+
+        container.innerHTML += `
+          <div class="card">
+            <div class="numbers">${jogo.join(" - ")}</div>
+            <div class="percent">Perfil estatístico: ${perfil}%</div>
+          </div>
+        `;
+      }
+    }
+
+    carregarCSV();
+  </script>
+</body>
+</html>
